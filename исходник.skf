@@ -1,0 +1,223 @@
+// видео_студия.skf
+// GUI-приложение для генерации MP4 из кода + MP3 на SkyForge
+
+пусть tk = подключить_питон("tkinter")
+пусть filedialog = подключить_питон("tkinter.filedialog")
+пусть messagebox = подключить_питон("tkinter.messagebox")
+
+// Настройка подмодулей tkinter
+пусть fd = tk.filedialog
+пусть mb = tk.messagebox
+
+пусть PIL = подключить_питон("PIL.Image")
+пусть _ = подключить_питон("PIL.ImageDraw")
+пусть __ = подключить_питон("PIL.ImageFont")
+пусть Image = PIL.Image
+пусть ImageDraw = PIL.ImageDraw
+пусть ImageFont = PIL.ImageFont
+
+пусть av = подключить_питон("av")
+
+// Глобальные переменные состояния
+пусть путь_к_mp3 = ""
+
+// Создаём главное окно
+пусть окно = tk.Tk()
+окно.title("SkyForge Video Studio")
+окно.geometry("950x680")
+окно.configure(bg = "#0d1117")
+
+// Заголовок
+пусть заголовок = tk.Label(
+    окно,
+    text = "SKYFORGE VIDEO STUDIO — Генератор видео из кода",
+    font = кортеж("Segoe UI", 14, "bold"),
+    bg = "#0d1117",
+    fg = "#58a6ff"
+)
+заголовок.pack(pady = 10)
+
+// Поле для кода с прокруткой
+пусть рамка_кода = tk.Frame(окно, bg = "#0d1117")
+рамка_кода.pack(fill = "both", expand = истина, padx = 15, pady = 5)
+
+пусть редактор = tk.Text(
+    рамка_кода,
+    font = кортеж("Consolas", 11),
+    bg = "#161b22",
+    fg = "#e6edf3",
+    insertbackground = "#ffffff",
+    undo = истина
+)
+редактор.pack(side = "left", fill = "both", expand = истина)
+
+пусть скролл = tk.Scrollbar(рамка_кода, command = редактор.yview)
+скролл.pack(side = "right", fill = "y")
+редактор.config(yscrollcommand = скролл.set)
+
+// Шаблон кода по умолчанию (функция нарисовать_кадр(кисть, кадр, время, прогресс, ШИРИНА, ВЫСОТА, шрифт))
+пусть стартовый_код = "// Доступны: кисть, кадр, время, прогресс, ШИРИНА, ВЫСОТА, шрифт\n" +
+"пусть сдвиг = целое((время * 40) % 60)\n" +
+"для x от сдвиг до ШИРИНА шаг 60 {\n" +
+"    кисть.line([кортеж(x, 0), кортеж(x, ВЫСОТА)], fill = \"#161b22\", width = 1)\n" +
+"}\n" +
+"для y от сдвиг до ВЫСОТА шаг 60 {\n" +
+"    кисть.line([кортеж(0, y), кортеж(ШИРИНА, y)], fill = \"#161b22\", width = 1)\n" +
+"}\n\n" +
+"пусть пульс = синус(время * 6) * 15\n" +
+"пусть cx = ШИРИНА / 2\n" +
+"пусть cy = ВЫСОТА / 2\n" +
+"кисть.rounded_rectangle(\n" +
+"    [кортеж(целое(cx - 320 - пульс), целое(cy - 90 - пульс / 2)),\n" +
+"     кортеж(целое(cx + 320 + пульс), целое(cy + 90 + пульс / 2))],\n" +
+"    radius = 25, fill = \"#161b22\", outline = \"#58a6ff\", width = 4\n" +
+")\n\n" +
+"пусть фраза = \"СДЕЛАНО НА SKYFORGE\"\n" +
+"пусть символов = целое(мин(фраза.длина(), (время * 15) + 1))\n" +
+"кисть.text(кортеж(целое(cx), целое(cy)), фраза.первые(символов), fill = \"#ffffff\", font = шрифт, anchor = \"mm\")\n\n" +
+"пусть ширина_бара = целое(ШИРИНА * прогресс)\n" +
+"кисть.rectangle([кортеж(0, ВЫСОТА - 12), кортеж(ширина_бара, ВЫСОТА)], fill = \"#2ea043\")\n"
+
+редактор.insert("1.0", стартовый_код)
+
+// Панель настроек (Длительность + MP3)
+пусть панель = tk.Frame(окно, bg = "#0d1117")
+панель.pack(fill = "x", padx = 15, pady = 10)
+
+пусть метка_сек = tk.Label(панель, text = "Секунд:", bg = "#0d1117", fg = "#ffffff", font = кортеж("Segoe UI", 10))
+метка_сек.pack(side = "left")
+
+пусть поле_сек = tk.Entry(панель, width = 5, bg = "#161b22", fg = "#ffffff", insertbackground = "#ffffff")
+поле_сек.insert(0, "5")
+поле_сек.pack(side = "left", padx = 5)
+
+пусть метка_mp3 = tk.Label(панель, text = "Аудио: не выбрано", bg = "#0d1117", fg = "#8b949e", font = кортеж("Segoe UI", 10))
+метка_mp3.pack(side = "left", padx = 15)
+
+функция выбрать_mp3() {
+    пусть файл = fd.askopenfilename(
+        title = "Выберите MP3 файл",
+        filetypes = [кортеж("MP3 аудио", "*.mp3"), кортеж("Все файлы", "*.*")]
+    )
+    если файл != "" и файл != ничего {
+        путь_к_mp3 = файл
+        метка_mp3.config(text = "Аудио: {файл}", fg = "#3fb950")
+    }
+}
+
+пусть кнопка_mp3 = tk.Button(
+    панель,
+    text = "Выбрать MP3",
+    command = выбрать_mp3,
+    bg = "#21262d",
+    fg = "#ffffff",
+    relief = "flat",
+    padx = 10
+)
+кнопка_mp3.pack(side = "right")
+
+// Строка статуса
+пусть статус = tk.Label(окно, text = "Готов к работе", bg = "#0d1117", fg = "#8b949e", font = кортеж("Segoe UI", 10))
+статус.pack(pady = 2)
+
+// Основная функция рендера
+функция запустить_рендер() {
+    пусть выходной_файл = fd.asksaveasfilename(
+        title = "Сохранить видео как",
+        defaultextension = ".mp4",
+        initialfile = "output.mp4",
+        filetypes = [кортеж("MP4 видео", "*.mp4")]
+    )
+    если выходной_файл == "" или выходной_файл == ничего {
+        вернуть
+    }
+
+    пусть ШИРИНА = 1280
+    пусть ВЫСОТА = 720
+    пусть FPS = 30
+    пусть СЕКУНДЫ = целое(поле_сек.get())
+    пусть ВСЕГО_КАДРОВ = FPS * СЕКУНДЫ
+    пусть код_пользователя = редактор.get("1.0", "end")
+    пусть шрифт = ImageFont.truetype("C:/Windows/Fonts/arialbd.ttf", 36)
+
+    статус.config(text = "Рендер видео (0%)...", fg = "#58a6ff")
+    окно.update()
+
+    пусть container = av.open(выходной_файл, mode = "w")
+    пусть v_stream = container.add_stream("libx264", rate = FPS)
+    v_stream.width = ШИРИНА
+    v_stream.height = ВЫСОТА
+    v_stream.pix_fmt = "yuv420p"
+
+    // Подключаем аудиопоток, если выбран MP3
+    пусть in_audio = ничего
+    пусть a_stream = ничего
+    если путь_к_mp3 != "" {
+        in_audio = av.open(путь_к_mp3)
+        a_stream = container.add_stream("aac", rate = in_audio.streams.audio[0].rate)
+    }
+
+    // Генерация видеокадров
+    для кадр от 0 до ВСЕГО_КАДРОВ {
+        пусть прогресс = кадр / ВСЕГО_КАДРОВ
+        пусть время = кадр / FPS
+
+        пусть холст = Image.new("RGB", кортеж(ШИРИНА, ВЫСОТА), "#0d1117")
+        пусть кисть = ImageDraw.Draw(холст)
+
+        // Выполняем код из редактора
+        выполнить(код_пользователя)
+
+        пусть frame = av.VideoFrame.from_image(холст)
+        для packet в v_stream.encode(frame) {
+            container.mux(packet)
+        }
+
+        если кадр % 15 == 0 {
+            статус.config(text = "Рендер видео ({округлить(прогресс * 100)}%)...")
+            окно.update()
+        }
+    }
+
+    для packet в v_stream.encode() {
+        container.mux(packet)
+    }
+
+    // Если добавлен MP3 — декодируем в AAC и записываем до конца длительности видео
+    если in_audio != ничего {
+        статус.config(text = "Наложение аудиодорожки...")
+        окно.update()
+        для frame в in_audio.decode(audio = 0) {
+            если frame.time != ничего и frame.time > СЕКУНДЫ {
+                прервать
+            }
+            frame.pts = ничего
+            для packet в a_stream.encode(frame) {
+                container.mux(packet)
+            }
+        }
+        для packet в a_stream.encode() {
+            container.mux(packet)
+        }
+        in_audio.close()
+    }
+
+    container.close()
+    статус.config(text = "Готово! Сохранено в {выходной_файл}", fg = "#3fb950")
+    mb.showinfo("Готово", "Видео успешно создано:\n{выходной_файл}")
+}
+
+// Кнопка запуска рендера
+пусть кнопка_старт = tk.Button(
+    окно,
+    text = "СГЕНЕРИРОВАТЬ MP4",
+    command = запустить_рендер,
+    bg = "#238636",
+    fg = "#ffffff",
+    font = кортеж("Segoe UI", 12, "bold"),
+    relief = "flat",
+    pady = 10
+)
+кнопка_старт.pack(fill = "x", padx = 15, pady = 10)
+
+окно.mainloop()
